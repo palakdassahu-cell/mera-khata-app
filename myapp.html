@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bahi Khata Pro with Reports</title>
+    <style>
+        :root { --primary: #2ecc71; --danger: #e74c3c; --blue: #3498db; --dark: #2c3e50; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 15px; margin:0; }
+        .container { max-width: 500px; margin: 20px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        input, select { width: 100%; padding: 12px; margin-bottom: 10px; border: 1px solid #ccc; border-radius: 8px; box-sizing: border-box; }
+        button { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .add-btn { background: var(--blue); color: white; width: 100%; margin-bottom: 10px; }
+        .report-btn { background: var(--dark); color: white; width: 100%; margin-bottom: 20px; }
+        .search-bar { background: #fff3cd; border: 2px solid #ffeeba; position: sticky; top: 0; z-index: 10; }
+        .cust-card { border: 1px solid #eee; padding: 15px; border-radius: 10px; margin-bottom: 10px; cursor: pointer; background: #fff; }
+        .modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index: 100; }
+        .modal-content { background:white; width:95%; max-width:450px; margin: 30px auto; padding:20px; border-radius:12px; max-height: 85vh; overflow-y: auto; position: relative; }
+        .close-btn { position: absolute; right: 15px; top: 10px; font-size: 24px; cursor: pointer; }
+        .report-card { background: #f8f9fa; padding: 15px; border-radius: 8px; margin-top: 10px; border-left: 5px solid var(--dark); }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #eee; padding: 10px; text-align: left; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 style="text-align: center;">📖 बिज़नेस बही-खाता</h2>
+    
+    <input type="text" id="cName" placeholder="ग्राहक का नाम">
+    <input type="number" id="cPhone" placeholder="मोबाइल नंबर">
+    <button class="add-btn" onclick="addCustomer()">+ ग्राहक जोड़ें</button>
+    <button class="report-btn" onclick="showMonthlyReport()">📊 पूरी रिपोर्ट देखें</button>
+
+    <hr>
+    <input type="text" id="searchBar" class="search-bar" placeholder="🔍 ग्राहक खोजें..." onkeyup="filterCustomers()">
+    <div id="customerList"></div>
+</div>
+
+<div id="reportModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeReport()">&times;</span>
+        <h3 style="color: var(--dark);">📊 बिज़नेस रिपोर्ट</h3>
+        <div id="reportContent"></div>
+    </div>
+</div>
+
+<div id="ledgerModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeModal()">&times;</span>
+        <h3 id="modalTitle" style="color: var(--blue); margin:0;"></h3>
+        <p id="modalPhone" style="font-size:14px; color:#666;"></p>
+        <hr>
+        <div style="background: #eef7ff; padding: 15px; border-radius: 8px;">
+            <input type="date" id="transDate">
+            <input type="number" id="transAmount" placeholder="रकम (₹)">
+            <select id="transType">
+                <option value="in">जमा (Credit)</option>
+                <option value="out" selected>उधार (Debit)</option>
+            </select>
+            <button style="background: var(--primary); color:white;" onclick="addTransaction()">सेव करें</button>
+        </div>
+        <table id="historyTable">
+            <thead><tr><th>तारीख</th><th>प्रकार</th><th>रकम</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+        </table>
+        <div id="totalBalance" style="text-align:right; font-weight:bold; margin-top:10px;"></div>
+    </div>
+</div>
+
+<script>
+    const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzw1N4NcIWdlEhDGu8ShsNyiGGCFB-Ey1ryMdlH8wY-6FeQ31xeWe356lspWb4R-tkf/exec";
+    let customers = JSON.parse(localStorage.getItem('ledgerDB_Report')) || [];
+    let currentCustIndex = null;
+
+    function addCustomer() {
+        const name = document.getElementById('cName').value.trim();
+        const phone = document.getElementById('cPhone').value.trim();
+        if(name && phone) {
+            customers.push({ name, phone, transactions: [] });
+            save();
+            document.getElementById('cName').value = '';
+            document.getElementById('cPhone').value = '';
+        }
+    }
+
+    function showMonthlyReport() {
+        let totalIn = 0;
+        let totalOut = 0;
+        customers.forEach(c => {
+            c.transactions.forEach(t => {
+                if(t.type === 'in') totalIn += t.amount;
+                else totalOut += t.amount;
+            });
+        });
+
+        const net = totalOut - totalIn;
+        document.getElementById('reportContent').innerHTML = `
+            <div class="report-card">
+                <p>🟢 <strong>कुल जमा:</strong> ₹${totalIn}</p>
+                <p>🔴 <strong>कुल उधार:</strong> ₹${totalOut}</p>
+                <hr>
+                <h4>💰 शुद्ध बकाया: ₹${net}</h4>
+                <p style="font-size:12px; color:#666;">*यह आपके सभी ग्राहकों का कुल मिलाकर हिसाब है।</p>
+            </div>
+        `;
+        document.getElementById('reportModal').style.display = 'block';
+    }
+
+    function addTransaction() {
+        const name = document.getElementById('modalTitle').innerText;
+        const phone = document.getElementById('modalPhone').innerText.replace("मोबाइल: ", "");
+        const amt = parseFloat(document.getElementById('transAmount').value);
+        const typeVal = document.getElementById('transType').value;
+        const date = document.getElementById('transDate').value;
+
+        if(amt > 0 && date) {
+            customers[currentCustIndex].transactions.push({ date, amount: amt, type: typeVal });
+            save();
+            showHistory();
+
+            fetch(GOOGLE_SCRIPT_URL, {
+                method: "POST",
+                mode: "no-cors",
+                body: JSON.stringify({ name, phone, date, type: typeVal === 'in' ? 'जमा' : 'उधार', amount: amt })
+            });
+            document.getElementById('transAmount').value = '';
+        }
+    }
+
+    // बाकी पुराने फंक्शन्स (display, filter, save, closeModal)
+    function filterCustomers() { displayCustomers(document.getElementById('searchBar').value.toLowerCase()); }
+    function displayCustomers(filter = "") {
+        const list = document.getElementById('customerList');
+        list.innerHTML = "";
+        customers.forEach((c, i) => {
+            if(c.name.toLowerCase().includes(filter)) {
+                let bal = c.transactions.reduce((acc, t) => t.type === 'in' ? acc - t.amount : acc + t.amount, 0);
+                list.innerHTML += `<div class="cust-card" onclick="openLedger(${i})">
+                    <strong>${c.name}</strong><br><small>📞 ${c.phone}</small>
+                    <div style="text-align:right; font-weight:bold; color:${bal > 0 ? '#e74c3c':'#2ecc71'}">₹${Math.abs(bal)} ${bal > 0 ? 'बकाया' : 'जमा'}</div>
+                </div>`;
+            }
+        });
+    }
+    function openLedger(index) {
+        currentCustIndex = index;
+        const c = customers[index];
+        document.getElementById('modalTitle').innerText = c.name;
+        document.getElementById('modalPhone').innerText = "मोबाइल: " + c.phone;
+        document.getElementById('transDate').value = new Date().toISOString().split('T')[0];
+        showHistory();
+        document.getElementById('ledgerModal').style.display = 'block';
+    }
+    function showHistory() {
+        const c = customers[currentCustIndex];
+        const body = document.getElementById('historyBody');
+        body.innerHTML = "";
+        let total = 0;
+        c.transactions.forEach((t) => {
+            const isInc = t.type === 'in';
+            total += isInc ? -t.amount : t.amount;
+            body.innerHTML += `<tr><td>${t.date}</td><td>${isInc ? 'जमा' : 'उधार'}</td><td>₹${t.amount}</td></tr>`;
+        });
+        document.getElementById('totalBalance').innerHTML = `कुल शेष: ₹${Math.abs(total)} ${total > 0 ? '(बकाया)' : '(जमा)'}`;
+    }
+    function closeModal() { document.getElementById('ledgerModal').style.display = 'none'; }
+    function closeReport() { document.getElementById('reportModal').style.display = 'none'; }
+    function save() { localStorage.setItem('ledgerDB_Report', JSON.stringify(customers)); displayCustomers(); }
+    displayCustomers();
+</script>
+
+</body>
+</html>
